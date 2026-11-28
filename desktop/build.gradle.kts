@@ -1,4 +1,6 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 
 plugins {
     kotlin("jvm") version "2.0.21"
@@ -33,7 +35,7 @@ dependencies {
 
 // Version from build time, so each Windows installer upgrades the previous one
 val stampVersion: String = run {
-    val now = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC)
+    val now = LocalDateTime.now(ZoneOffset.UTC)
     // MSI/EXE versions must be MAJOR.MINOR.BUILD with each part <= 255/255/65535
     "${now.year - 2021}.${now.monthValue}.${(now.dayOfMonth - 1) * 1440 + now.hour * 60 + now.minute}"
 }
