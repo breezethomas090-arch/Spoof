@@ -128,10 +128,10 @@ fun PlayerBar() {
             IconButton(onClick = { Ui.showEq = true }) {
                 Icon(Icons.Rounded.Equalizer, "Equalizer", tint = if (AudioFx.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = { Player.setVolume(if (Player.volume > 0f) 0f else 0.8f) }) {
+            IconButton(onClick = { Player.changeVolume(if (Player.volume > 0f) 0f else 0.8f) }) {
                 Icon(if (Player.volume == 0f) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp, "Volume", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Slider(value = Player.volume, onValueChange = { Player.setVolume(it) }, modifier = Modifier.width(110.dp),
+            Slider(value = Player.volume, onValueChange = { Player.changeVolume(it) }, modifier = Modifier.width(110.dp),
                 colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.2f)))
             IconButton(onClick = { Ui.showPlayer = !Ui.showPlayer }, enabled = song != null) {
                 Icon(if (Ui.showPlayer) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull, "Now playing view", tint = MaterialTheme.colorScheme.onSurfaceVariant)

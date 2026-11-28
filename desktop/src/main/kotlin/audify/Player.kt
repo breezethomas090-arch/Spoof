@@ -202,7 +202,7 @@ object Player {
         startDecoder(song, ms.coerceAtLeast(0), startPaused = !isPlaying && decoder != null)
     }
 
-    fun setVolume(v: Float) {
+    fun changeVolume(v: Float) {
         volume = v.coerceIn(0f, 1f)
         Prefs.volume = volume
     }
