@@ -172,12 +172,16 @@ object Player {
 
     // ---------------------------------------------------------------- transport
 
+    private var pausedAt = 0L
+
     fun toggle() {
         val d = decoder
         val song = current ?: return
         when {
             d == null || d.finished -> startDecoder(song, 0L, startPaused = false)
-            isPlaying -> { d.pause(); isPlaying = false }
+            isPlaying -> { d.pause(); pausedAt = System.currentTimeMillis(); isPlaying = false }
+            Library.fileFor(song) == null && System.currentTimeMillis() - pausedAt > 60_000 ->
+                startDecoder(song, d.positionMs, startPaused = false)   // stream may have timed out
             else -> { d.resume(); isPlaying = true }
         }
     }
@@ -316,6 +320,8 @@ object Player {
         @Volatile private var proc: Process? = null
         @Volatile private var line: SourceDataLine? = null
         @Volatile private var stopped = false
+        @Volatile private var paused = false
+        private val pauseLock = Object()
         @Volatile var finished = false
             private set
 
@@ -365,6 +371,7 @@ object Player {
                 val l = AudioSystem.getSourceDataLine(fmt)
                 l.open(fmt, RATE * 4 / 2)   // half a second of buffer
                 line = l
+                paused = startPaused
                 if (!startPaused) l.start()
                 val dsp = Dsp(RATE)
                 val buf = ByteArray(16384)
@@ -389,13 +396,25 @@ object Player {
                         buf[2 * i] = (v and 0xff).toByte()
                         buf[2 * i + 1] = (v shr 8 and 0xff).toByte()
                     }
-                    l.write(buf, 0, usable)
+                    var off = 0
+                    while (off < usable && !stopped) {
+                        waitWhilePaused()
+                        if (stopped) break
+                        val w = l.write(buf, off, usable - off)
+                        off += w
+                        if (w == 0) Thread.sleep(5)
+                    }
                     val rest = filled - usable
                     if (rest > 0) System.arraycopy(buf, usable, buf, 0, rest)
                     filled = rest
                 }
                 if (!stopped) {
-                    l.drain()
+                    // Wait for the buffered tail to play, respecting pauses
+                    while (!stopped && (paused || l.available() < l.bufferSize)) {
+                        waitWhilePaused()
+                        if (stopped) break
+                        Thread.sleep(20)
+                    }
                     p.waitFor()
                     if (!produced) err = synchronized(errLines) { errLines.lastOrNull { it.isNotBlank() } }
                 }
@@ -409,11 +428,19 @@ object Player {
             }
         }
 
-        fun pause() { line?.stop() }
-        fun resume() { line?.start() }
+        private fun waitWhilePaused() {
+            synchronized(pauseLock) { while (paused && !stopped) pauseLock.wait(200) }
+        }
+
+        fun pause() { paused = true; line?.stop() }
+        fun resume() {
+            line?.start()
+            synchronized(pauseLock) { paused = false; pauseLock.notifyAll() }
+        }
 
         fun stop() {
             stopped = true
+            synchronized(pauseLock) { pauseLock.notifyAll() }
             runCatching { proc?.destroyForcibly() }
             runCatching { line?.stop(); line?.flush(); line?.close() }
         }
