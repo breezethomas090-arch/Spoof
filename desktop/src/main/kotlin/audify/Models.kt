@@ -80,6 +80,12 @@ object Prefs {
     var keepVideo: Boolean
         get() = bool("keepVideo", false)
         set(v) = setBool("keepVideo", v)
+    var videoMode: Boolean
+        get() = bool("videoMode", false)
+        set(v) = setBool("videoMode", v)
+    var videoHeight: Int
+        get() = p.getProperty("videoHeight")?.toIntOrNull() ?: 720
+        set(v) { p.setProperty("videoHeight", v.toString()); save() }
     var setupDone: Boolean
         get() = bool("setupDone", false)
         set(v) = setBool("setupDone", v)

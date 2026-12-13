@@ -55,7 +55,7 @@ fun ShuffleButton() {
 }
 
 @Composable
-private fun RepeatButton() {
+fun RepeatButton() {
     IconButton(onClick = { Player.cycleRepeat() }) {
         Icon(if (Player.repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat",
             tint = if (Player.repeatMode == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
@@ -63,7 +63,7 @@ private fun RepeatButton() {
 }
 
 @Composable
-private fun SeekBar(modifier: Modifier = Modifier) {
+fun SeekBar(modifier: Modifier = Modifier) {
     val pos by rememberPosition()
     val dur = Player.duration
     var dragging by remember { mutableStateOf(false) }
@@ -125,6 +125,11 @@ fun PlayerBar() {
             IconButton(onClick = { if (Dj.active) Dj.switchItUp() else Dj.start() }) {
                 Text("DJ", fontWeight = FontWeight.Black, color = if (Dj.active) Pink else MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            IconButton(onClick = {
+                if (Video.enabled && Ui.showPlayer) Video.changeEnabled(false) else { Video.changeEnabled(true); Ui.showPlayer = true }
+            }, enabled = Video.hasVideo(song)) {
+                Icon(Icons.Rounded.OndemandVideo, "Video", tint = if (Video.enabled && Video.hasVideo(song)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             IconButton(onClick = { Ui.showEq = true }) {
                 Icon(Icons.Rounded.Equalizer, "Equalizer", tint = if (AudioFx.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -172,6 +177,9 @@ fun NowPlayingView() {
             Row(Modifier.fillMaxWidth()) {
                 IconButton(onClick = { Ui.showPlayer = false }) { Icon(Icons.Rounded.KeyboardArrowDown, "Close", Modifier.size(32.dp)) }
                 Spacer(Modifier.weight(1f))
+                if (Video.hasVideo(song)) SongVideoSwitch()
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { Ui.fullscreen = true }) { Icon(Icons.Rounded.Fullscreen, "Full screen") }
                 var menu by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreHoriz, "More") }
@@ -181,7 +189,10 @@ fun NowPlayingView() {
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                SongArt(song, Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true).dragToSkip().shadow(30.dp, RoundedCornerShape(12.dp)), RoundedCornerShape(12.dp), large = true)
+                if (Video.enabled && Video.hasVideo(song) && !Ui.fullscreen)
+                    VideoSurface(Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        .shadow(30.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)))
+                else SongArt(song, Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true).dragToSkip().shadow(30.dp, RoundedCornerShape(12.dp)), RoundedCornerShape(12.dp), large = true)
             }
             Spacer(Modifier.height(24.dp))
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {

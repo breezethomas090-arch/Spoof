@@ -16,6 +16,7 @@ sealed interface Detail {
     data class Remote(val playlist: RemotePlaylist) : Detail
     data object Account : Detail
     data class Artist(val name: String) : Detail
+    data object Videos : Detail
 }
 
 data class SongMenuTarget(val song: Song, val playlistId: String? = null)
@@ -40,6 +41,7 @@ object Ui {
     }
 
     var showPlayer by mutableStateOf(false)
+    var fullscreen by mutableStateOf(false)
     var showSettings by mutableStateOf(false)
     var showEq by mutableStateOf(false)
     var showCodeDialog by mutableStateOf(false)

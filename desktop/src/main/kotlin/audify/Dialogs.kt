@@ -250,6 +250,12 @@ fun SettingsDialog() {
                 SettingLabel("STREAMING QUALITY")
                 StreamQuality.entries.forEach { q -> Choice(q.label, q.detail, q == streamQ) { streamQ = q; Prefs.streamQuality = q; Streams.clear() } }
                 Sep()
+                SettingLabel("VIDEO QUALITY")
+                var vh by remember { mutableStateOf(Prefs.videoHeight) }
+                listOf(480 to "480p · lighter on slow PCs and connections", 720 to "720p · HD (recommended)", 1080 to "1080p · Full HD, needs a faster PC").forEach { (h, text) ->
+                    Choice(text.substringBefore(" ·"), text.substringAfter("· "), vh == h) { vh = h; Prefs.videoHeight = h }
+                }
+                Sep()
                 SettingLabel("DOWNLOAD QUALITY")
                 Quality.entries.forEach { q -> Choice(q.label, q.detail, q == quality) { quality = q; Prefs.quality = q } }
                 Toggle("Keep video too", "Also save the MP4 to Videos\\Audify", keep) { keep = it; Prefs.keepVideo = it }

@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import coil3.ImageLoader
@@ -50,6 +51,11 @@ fun main() {
     }
     application {
         val state = remember { WindowState(size = DpSize(1300.dp, 840.dp)) }
+        var before by remember { mutableStateOf(WindowPlacement.Floating) }
+        LaunchedEffect(Ui.fullscreen) {
+            if (Ui.fullscreen) { if (state.placement != WindowPlacement.Fullscreen) before = state.placement; state.placement = WindowPlacement.Fullscreen }
+            else if (state.placement == WindowPlacement.Fullscreen) state.placement = before
+        }
         Window(
             onCloseRequest = ::exitApplication,
             state = state,
@@ -62,7 +68,10 @@ fun main() {
                     Key.Spacebar, Key.MediaPlayPause -> { Player.toggle(); true }
                     Key.MediaNext -> { Player.next(); true }
                     Key.MediaPrevious -> { Player.previous(); true }
-                    Key.Escape -> { if (Ui.showPlayer) Ui.showPlayer = false else Ui.back(); true }
+                    Key.Escape -> { if (Ui.fullscreen) Ui.fullscreen = false else if (Ui.showPlayer) Ui.showPlayer = false else Ui.back(); true }
+                    Key.F, Key.F11 -> if (Player.current != null && (Ui.showPlayer || Ui.fullscreen || e.key == Key.F11)) { Ui.fullscreen = !Ui.fullscreen; true } else false
+                    Key.DirectionLeft -> if (Ui.showPlayer || Ui.fullscreen) { Player.seekTo(Player.position - 5000); true } else false
+                    Key.DirectionRight -> if (Ui.showPlayer || Ui.fullscreen) { Player.seekTo(Player.position + 5000); true } else false
                     else -> false
                 }
             },
@@ -99,6 +108,8 @@ private fun AppLayout() {
 
         AnimatedVisibility(Ui.showPlayer && Player.current != null, enter = slideInVertically { it }, exit = slideOutVertically { it },
             modifier = Modifier.padding(bottom = 88.dp)) { NowPlayingView() }
+
+        if (Ui.fullscreen && Player.current != null) FullscreenVideo()
 
         // Messages and progress
         AnimatedVisibility(Ui.message != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp)) {
@@ -163,6 +174,7 @@ private fun Sidebar() {
                         DropdownMenuItem(text = { Text("New playlist") }, onClick = { menu = false; Ui.newPlaylistFor = emptyList() })
                         DropdownMenuItem(text = { Text("Import from Spotify") }, onClick = { menu = false; Ui.showSpotifyDialog = true })
                         DropdownMenuItem(text = { Text("Import from YouTube Music") }, onClick = { menu = false; Ui.showYtDialog = true })
+                        DropdownMenuItem(text = { Text("Open video file…") }, onClick = { menu = false; Video.openFiles() })
                         DropdownMenuItem(text = { Text("Open an Audify code…") }, onClick = { menu = false; Ui.showCodeDialog = true })
                     }
                 }
@@ -172,6 +184,7 @@ private fun Sidebar() {
             LazyColumn(Modifier.weight(1f)) {
                 item { SideRow({ IconTile(Icons.Rounded.Favorite, 44.dp, BrandBrush) }, "Liked Songs", "Playlist · ${liked.size} songs", Ui.detail == Detail.Liked) { Ui.detail = null; Ui.detail = Detail.Liked } }
                 item { SideRow({ IconTile(Icons.Rounded.DownloadDone, 44.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF0F766E)))) }, "Downloads", "${tracks.size} songs", Ui.detail == Detail.Downloaded) { Ui.detail = null; Ui.detail = Detail.Downloaded } }
+                item { SideRow({ IconTile(Icons.Rounded.VideoLibrary, 44.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF43F5E), Color(0xFF7C3AED)))) }, "Videos", "Music videos · files", Ui.detail == Detail.Videos) { Ui.detail = null; Ui.detail = Detail.Videos } }
                 items(playlists, key = { it.id }) { p ->
                     SideRow({ PlaylistCover(p, 44.dp) }, p.name, "Playlist · ${p.owner ?: Profile.name}", (Ui.detail as? Detail.PlaylistView)?.id == p.id) {
                         Ui.detail = null; Ui.detail = Detail.PlaylistView(p.id)

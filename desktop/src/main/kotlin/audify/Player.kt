@@ -287,6 +287,7 @@ object Player {
         }
         isBuffering = true
         isPlaying = !startPaused
+        Video.onAudioStart(song, startMs)
     }
 
     internal fun onStarted(gen: Int) {
@@ -347,7 +348,7 @@ object Player {
                 val (src, ua) = input()
                 if (stopped) return
                 val cmd = mutableListOf(Paths.ffmpeg, "-hide_banner", "-nostdin", "-nostats", "-loglevel", "info")
-                if (startMs > 0) cmd += listOf("-ss", "%.2f".format(startMs / 1000.0))
+                if (startMs > 0) cmd += listOf("-ss", "%.2f".format(java.util.Locale.ROOT, startMs / 1000.0))
                 if (src.startsWith("http")) {
                     cmd += listOf("-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5")
                     if (ua != null) cmd += listOf("-user_agent", ua)

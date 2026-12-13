@@ -70,6 +70,7 @@ fun SongArt(song: Song, modifier: Modifier, shape: Shape = RoundedCornerShape(6.
 /** Right-click menu shared by every song. */
 fun songMenuItems(song: Song, playlistId: String? = null): List<ContextMenuItem> = buildList {
     add(ContextMenuItem("Play next") { Player.playNext(song); Ui.toast("Playing next") })
+    if (Video.hasVideo(song)) add(ContextMenuItem("Watch video") { Video.watch(song) })
     add(ContextMenuItem(if (Store.isLiked(song.id)) "Remove from Liked Songs" else "Like") { Store.toggleLike(song) })
     add(ContextMenuItem("Add to playlist…") { Ui.addToPlaylist = listOf(song) })
     if (song.artist.isNotBlank()) add(ContextMenuItem("Go to artist: ${primaryArtist(song.artist)}") { Ui.openArtist(song.artist) })
