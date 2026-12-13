@@ -43,6 +43,7 @@ fun main() {
     Store.init()
     Profile.init()
     AudioFx.init()
+    VideoLib.init()
     Ui.setupDone = Prefs.setupDone && YtDlp.ready
     thread(isDaemon = true, name = "startup") {
         Library.refresh()
@@ -95,7 +96,8 @@ private fun AppLayout() {
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Panel)) {
                     val d = Ui.detail
-                    if (d != null) DetailPage(d)
+                    if (Ui.section == Section.VIDEO) VideoContent()
+                    else if (d != null) DetailPage(d)
                     else when (Ui.tab) {
                         0 -> HomePage()
                         1 -> SearchPage()
@@ -107,7 +109,7 @@ private fun AppLayout() {
         }
 
         AnimatedVisibility(Ui.showPlayer && Player.current != null, enter = slideInVertically { it }, exit = slideOutVertically { it },
-            modifier = Modifier.padding(bottom = 88.dp)) { NowPlayingView() }
+            modifier = Modifier.padding(bottom = 88.dp)) { if (VideoLib.isVideo(Player.current)) WatchView() else NowPlayingView() }
 
         if (Ui.fullscreen && Player.current != null) FullscreenVideo()
 
@@ -160,10 +162,21 @@ private fun Sidebar() {
     Column(Modifier.width(280.dp).fillMaxHeight()) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Panel).padding(12.dp)) {
             Wordmark(Modifier.padding(start = 8.dp, top = 4.dp, bottom = 12.dp))
+            SectionSwitch()
+            Spacer(Modifier.height(8.dp))
+            if (Ui.section == Section.VIDEO) VideoSidebarNav() else {
             NavItem(Icons.Rounded.Home, "Home", Ui.tab == 0 && Ui.detail == null) { Ui.tab = 0; Ui.detail = null }
             NavItem(Icons.Rounded.Search, "Search", Ui.tab == 1 && Ui.detail == null) { Ui.tab = 1; Ui.detail = null }
+            }
         }
         Spacer(Modifier.height(8.dp))
+        if (Ui.section == Section.VIDEO) {
+            Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp)).background(Panel).padding(12.dp)) {
+                VideoSidebarLibrary(Modifier.weight(1f))
+                ProfileRow()
+            }
+            return@Column
+        }
         Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp)).background(Panel).padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NavItem(Icons.Rounded.LibraryMusic, "Your Library", Ui.tab == 2 && Ui.detail == null, Modifier.weight(1f)) { Ui.tab = 2; Ui.detail = null }
@@ -184,24 +197,28 @@ private fun Sidebar() {
             LazyColumn(Modifier.weight(1f)) {
                 item { SideRow({ IconTile(Icons.Rounded.Favorite, 44.dp, BrandBrush) }, "Liked Songs", "Playlist · ${liked.size} songs", Ui.detail == Detail.Liked) { Ui.detail = null; Ui.detail = Detail.Liked } }
                 item { SideRow({ IconTile(Icons.Rounded.DownloadDone, 44.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF0F766E)))) }, "Downloads", "${tracks.size} songs", Ui.detail == Detail.Downloaded) { Ui.detail = null; Ui.detail = Detail.Downloaded } }
-                item { SideRow({ IconTile(Icons.Rounded.VideoLibrary, 44.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF43F5E), Color(0xFF7C3AED)))) }, "Videos", "Music videos · files", Ui.detail == Detail.Videos) { Ui.detail = null; Ui.detail = Detail.Videos } }
                 items(playlists, key = { it.id }) { p ->
                     SideRow({ PlaylistCover(p, 44.dp) }, p.name, "Playlist · ${p.owner ?: Profile.name}", (Ui.detail as? Detail.PlaylistView)?.id == p.id) {
                         Ui.detail = null; Ui.detail = Detail.PlaylistView(p.id)
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { Ui.detail = Detail.Account }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(32.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(Profile.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                IconButton(onClick = { Ui.showCodeDialog = true }) { Icon(Icons.Rounded.QrCode, "Audify code", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                IconButton(onClick = { Ui.showSettings = true }) { Icon(Icons.Rounded.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
+            ProfileRow()
         }
+    }
+}
+
+@Composable
+private fun ProfileRow() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { Ui.section = Section.MUSIC; Ui.detail = Detail.Account }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(32.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(Profile.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = { Ui.showCodeDialog = true }) { Icon(Icons.Rounded.QrCode, "Audify code", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        IconButton(onClick = { Ui.showSettings = true }) { Icon(Icons.Rounded.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 

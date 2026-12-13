@@ -398,7 +398,7 @@ fun LibraryPage() {
         }
         item { LibRow({ IconTile(Icons.Rounded.Favorite, 64.dp, BrandBrush) }, "Liked Songs", "Playlist · ${liked.size} songs") { Ui.detail = Detail.Liked } }
         item { LibRow({ IconTile(Icons.Rounded.DownloadDone, 64.dp, Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF0F766E)))) }, "Downloads", "${tracks.size} songs · Music\\Audify") { Ui.detail = Detail.Downloaded } }
-        item { LibRow({ IconTile(Icons.Rounded.VideoLibrary, 64.dp, Brush.linearGradient(listOf(Color(0xFFF43F5E), Color(0xFF7C3AED)))) }, "Videos", "Music videos and video files") { Ui.detail = Detail.Videos } }
+        item { LibRow({ IconTile(Icons.Rounded.VideoLibrary, 64.dp, Brush.linearGradient(listOf(Color(0xFFF43F5E), Color(0xFF7C3AED)))) }, "Videos", "Watch, search and download videos") { Ui.section = Section.VIDEO; VideoState.page = VideoState.Page.DOWNLOADS } }
         items(playlists, key = { it.id }) { p -> LibRow({ PlaylistCover(p, 64.dp) }, p.name, "Playlist · ${p.owner ?: Profile.name}") { Ui.detail = Detail.PlaylistView(p.id) } }
         item { LibRow({ IconTile(Icons.Rounded.Add, 64.dp) }, "Create playlist", "") { Ui.newPlaylistFor = emptyList() } }
         item { LibRow({ IconTile(Icons.Rounded.PlaylistAdd, 64.dp, SpotifyBrush) }, "Import from Spotify", "Playlists, albums and songs") { Ui.showSpotifyDialog = true } }

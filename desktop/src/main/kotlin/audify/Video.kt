@@ -60,13 +60,13 @@ object Video {
     fun isVideoFile(f: File) = f.extension.lowercase() in VIDEO_EXTS
 
     /** A video file on this PC for the song: an opened video, or one kept by "Keep video too". */
-    fun localFor(s: Song): File? = when {
+    fun localFor(s: Song): File? = VideoLib.fileFor(s.id) ?: when {
         s.source == "file" -> s.page?.let(::File)?.takeIf { it.exists() && isVideoFile(it) }
         s.isYouTube -> Paths.videos.listFiles()?.firstOrNull { isVideoFile(it) && it.name.contains("[${s.id}]") }
         else -> null
     }
 
-    fun hasVideo(s: Song?): Boolean = s != null && (s.isYouTube || localFor(s) != null)
+    fun hasVideo(s: Song?): Boolean = s != null && (s.isYouTube || s.source == "web" || localFor(s) != null)
 
     /** Play [song] with its video showing. */
     fun watch(song: Song) {
@@ -159,6 +159,10 @@ object Video {
         localFor(song)?.let { return Src(it.absolutePath, null) }
         cache[song.id]?.takeIf { System.currentTimeMillis() - it.second < TTL_MS }?.let { return it.first }
         val h = Prefs.videoHeight
+        if (song.source == "web") {
+            val page = song.page ?: throw IOException("No link for this video")
+            return YtDlp.videoSourceFor(page, h).let { Src(it.url, it.userAgent) }.also { cache[song.id] = it to System.currentTimeMillis() }
+        }
         val src = runCatching { NewPipeSource.video(song.id, h) }.getOrNull()?.let { Src(it.url, it.userAgent) }
             ?: YtDlp.videoSource(song.id, h).let { Src(it.url, it.userAgent) }
         cache[song.id] = src to System.currentTimeMillis()

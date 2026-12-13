@@ -42,6 +42,7 @@ object Ui {
 
     var showPlayer by mutableStateOf(false)
     var fullscreen by mutableStateOf(false)
+    var section by mutableStateOf(Section.MUSIC)
     var showSettings by mutableStateOf(false)
     var showEq by mutableStateOf(false)
     var showCodeDialog by mutableStateOf(false)

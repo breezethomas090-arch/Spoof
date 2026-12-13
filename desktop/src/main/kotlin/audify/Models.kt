@@ -183,6 +183,7 @@ object Sources {
         "bc" -> "Bandcamp"
         "au" -> "Audius"
         "file" -> "On this PC"
+        "web" -> "Web video"
         else -> "YouTube"
     }
 }

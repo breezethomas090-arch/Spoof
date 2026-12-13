@@ -245,6 +245,16 @@ object YtDlp {
         return AudioSource(p[0], p.getOrNull(1)?.takeIf { it.isNotBlank() && it != "NA" }, "mp4", 0, "yt-dlp")
     }
 
+    /** Picture stream for a link from any site (may include sound too, which the video player ignores). */
+    fun videoSourceFor(page: String, maxHeight: Int): AudioSource {
+        val h = maxHeight
+        val out = run(listOf("-f", "bv*[height<=$h]/b[height<=$h]/bv*/b", "--no-playlist", "--no-warnings", "--print",
+            "%(url)s\t%(http_headers.User-Agent)s", page), "vsrc-web")
+        val line = out.lines().lastOrNull { it.startsWith("http") } ?: throw IOException("No video found")
+        val p = line.split('\t')
+        return AudioSource(p[0], p.getOrNull(1)?.takeIf { it.isNotBlank() && it != "NA" }, "mp4", 0, "yt-dlp")
+    }
+
     fun directUrl(page: String): String =
         run(listOf("-f", "bestaudio/best", "--no-playlist", "--no-warnings", "--print", "%(url)s", page), "direct")
             .lines().lastOrNull { it.startsWith("http") } ?: throw IOException("No audio found")

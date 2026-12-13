@@ -129,7 +129,7 @@ object Player {
         current = song
         duration = song.durationSec * 1000L
         error = null
-        Store.addHistory(song)
+        if (VideoLib.isVideo(song)) VideoLib.addHistory(song) else Store.addHistory(song)
         Dj.onTransition(song)
         startDecoder(song, startMs, startPaused = false)
         prefetchUpcoming()
