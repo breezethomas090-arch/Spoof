@@ -48,10 +48,23 @@ data class Song(
             .build()
         return if (isYouTube) {
             MediaItem.Builder().setMediaId("yt:$id").setUri("ytid:$id").setMediaMetadata(md).build()
+        } else if (source == "vfile") {
+            MediaItem.Builder().setMediaId("vfile:${page ?: id}").setUri(page ?: id).setMediaMetadata(md).build()
         } else {
             ExtSongs.remember(this)
             MediaItem.Builder().setMediaId("ext:$id").setUri("ext:$id").setMediaMetadata(md).build()
         }
+    }
+
+    /** A media item that plays with its picture (YouTube: video + audio streams merged). */
+    fun toVideoItem(): MediaItem {
+        if (!isYouTube) return toStreamItem()
+        val md = MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist.ifEmpty { null })
+            .setArtworkUri(Uri.parse(thumbLarge))
+            .build()
+        return MediaItem.Builder().setMediaId("ytv:$id").setUri("ytvid:$id").setMediaMetadata(md).build()
     }
 
     fun toJson(): JSONObject = JSONObject().put("i", id).put("t", title).put("a", artist).put("d", durationSec).apply {
@@ -84,6 +97,8 @@ object Sources {
         "sc" -> "SoundCloud"
         "bc" -> "Bandcamp"
         "au" -> "Audius"
+        "web" -> "Web video"
+        "vfile" -> "On this phone"
         else -> "YouTube"
     }
 }
@@ -353,6 +368,10 @@ object Prefs {
     var setupDone: Boolean
         get() = sp.getBoolean("setupDone", false)
         set(v) = sp.edit().putBoolean("setupDone", v).apply()
+
+    var videoHeight: Int
+        get() = sp.getInt("videoHeight", 720)
+        set(v) = sp.edit().putInt("videoHeight", v).apply()
 
     var keepVideo: Boolean
         get() = sp.getBoolean("keepVideo", false)

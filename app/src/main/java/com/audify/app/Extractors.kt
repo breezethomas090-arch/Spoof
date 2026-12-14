@@ -66,6 +66,16 @@ object NewPipeSource {
         return AudioSource(url, userAgentFor(url), ext, s.averageBitrate, "NewPipe")
     }
 
+    /** Picture-only stream up to [maxHeight]p. Prefers H.264 MP4, which phones decode in hardware. */
+    fun video(id: String, maxHeight: Int): AudioSource {
+        init()
+        val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+        val all = info.videoOnlyStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.height in 1..maxHeight }
+        if (all.isEmpty()) throw IOException("NewPipe found no video streams")
+        val best = all.sortedWith(compareBy({ it.height }, { if (it.format?.suffix == "mp4") 1 else 0 })).last()
+        return AudioSource(best.content, userAgentFor(best.content), best.format?.suffix ?: "mp4", 0, "NewPipe")
+    }
+
     /** Some YouTube URLs only work with the user agent of the app "client" that requested them. */
     private fun userAgentFor(url: String): String = when {
         url.contains("c=ANDROID_VR") -> "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"

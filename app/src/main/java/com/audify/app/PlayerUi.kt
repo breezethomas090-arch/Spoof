@@ -270,7 +270,14 @@ fun NowPlayingScreen() {
                     Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", modifier = Modifier.size(30.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                LogoMark(18.dp)
+                if (song?.isYouTube == true) {
+                    Row(Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f)).padding(3.dp)) {
+                        Text("Song", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Color.Black,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 16.dp, vertical = 6.dp))
+                        Text("Video", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Color.White,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable { PlayerConn.setVideoMode(true) }.padding(horizontal = 16.dp, vertical = 6.dp))
+                    }
+                } else LogoMark(18.dp)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { Ui.showEq = true }) {
                     Icon(

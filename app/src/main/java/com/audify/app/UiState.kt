@@ -61,6 +61,8 @@ object Ui {
     var showSpotifyDialog by mutableStateOf(false)
     var showYtDialog by mutableStateOf(false)
     var showPlayer by mutableStateOf(false)
+    var fullscreen by mutableStateOf(false)
+    var section by mutableStateOf(Section.MUSIC)
     var showSettings by mutableStateOf(false)
     var showEq by mutableStateOf(false)
     var showCodeDialog by mutableStateOf(false)

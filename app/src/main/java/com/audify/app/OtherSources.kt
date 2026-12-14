@@ -90,6 +90,10 @@ object OtherSources {
             return Stream("$AUDIUS/tracks/$id/stream?app_name=$APP_NAME", null, "mp3")
         }
         val page = s.page ?: throw IOException("No link for this song")
+        if (s.source == "web") {
+            val (url, _) = Downloader.webVideo(ctx, page, Prefs.videoHeight)
+            return Stream(url, if (url.contains(".m3u8")) MimeTypes.APPLICATION_M3U8 else null, "mp4")
+        }
         // NewPipe first
         runCatching {
             NewPipeSource.ensureInit()

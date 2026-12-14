@@ -53,7 +53,26 @@ fun AppRoot() {
                 Column(Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f), Color.Black)))) {
                     if (PlayerConn.current != null) MiniPlayer()
                     NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
-                        tabs.forEachIndexed { i, t ->
+                        if (Ui.section == Section.VIDEO) {
+                            listOf(TabSpec("Home", Icons.Rounded.Home), TabSpec("Search", Icons.Rounded.Search), TabSpec("Your videos", VIcons.Video)).forEachIndexed { i, t ->
+                                val vjobs = VideoLib.jobs.collectAsStateWithLifecycle().value
+                                NavigationBarItem(
+                                    selected = VideoState.tab == i,
+                                    onClick = { VideoState.tab = i },
+                                    icon = {
+                                        if (i == 2 && vjobs.isNotEmpty()) BadgedBox(badge = { Badge { Text("${vjobs.size}") } }) { Icon(t.icon, contentDescription = null) }
+                                        else Icon(t.icon, contentDescription = null)
+                                    },
+                                    label = { Text(t.label, style = MaterialTheme.typography.labelSmall) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = Color.White, selectedTextColor = Color.White,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        indicatorColor = Color.Transparent,
+                                    ),
+                                )
+                            }
+                        } else tabs.forEachIndexed { i, t ->
                             NavigationBarItem(
                                 selected = i < 3 && Ui.tab == i && Ui.detail == null,
                                 onClick = {
@@ -85,15 +104,22 @@ fun AppRoot() {
                 }
             },
         ) { pad ->
-            Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
+            Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
                 val d = Ui.detail
-                if (d != null) {
-                    DetailScreen(d)
-                } else {
-                    when (Ui.tab) {
-                        0 -> HomeScreen()
-                        1 -> SearchScreen()
-                        else -> LibraryScreen()
+                if (d == null || Ui.section == Section.VIDEO) {
+                    SectionSwitch(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth())
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (Ui.section == Section.VIDEO) {
+                        VideoContent()
+                    } else if (d != null) {
+                        DetailScreen(d)
+                    } else {
+                        when (Ui.tab) {
+                            0 -> HomeScreen()
+                            1 -> SearchScreen()
+                            else -> LibraryScreen()
+                        }
                     }
                 }
             }
@@ -104,7 +130,7 @@ fun AppRoot() {
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
         ) {
-            NowPlayingScreen()
+            if (VideoLib.isVideoItem(PlayerConn.current)) WatchScreen() else NowPlayingScreen()
         }
 
         // Spotify import progress
@@ -138,9 +164,10 @@ fun AppRoot() {
         }
     }
 
-    BackHandler(enabled = Ui.showPlayer || Ui.detail != null) {
-        if (Ui.showPlayer) Ui.showPlayer = false else Ui.back()
+    BackHandler(enabled = Ui.showPlayer || (Ui.detail != null && Ui.section == Section.MUSIC)) {
+        if (Ui.fullscreen) Ui.fullscreen = false else if (Ui.showPlayer) Ui.showPlayer = false else Ui.back()
     }
+    LaunchedEffect(Ui.showPlayer) { if (!Ui.showPlayer) Ui.fullscreen = false }
 
     Ui.menu?.let { SongMenuSheet(it) }
     Ui.addToPlaylist?.let { AddToPlaylistSheet(it) }

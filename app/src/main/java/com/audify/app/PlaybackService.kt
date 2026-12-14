@@ -41,7 +41,19 @@ object Streams {
 
     private val cache = ConcurrentHashMap<String, Entry>()
 
-    fun clear() = cache.clear()
+    private val videoCache = ConcurrentHashMap<String, Entry>()
+
+    fun clear() { cache.clear(); videoCache.clear() }
+
+    /** Picture-only stream for a YouTube video: NewPipe first, yt-dlp as the fallback. */
+    private fun videoEntry(ctx: Context, id: String): Entry {
+        val now = System.currentTimeMillis()
+        videoCache[id]?.takeIf { now - it.at < TTL_MS }?.let { return it }
+        val h = Prefs.videoHeight
+        val src = runCatching { NewPipeSource.video(id, h) }.getOrNull()?.takeIf { ChunkedDownloader.works(it) }
+            ?: Downloader.videoStream(ctx, id, h)
+        return Entry(src.url, src.userAgent, now).also { videoCache[id] = it }
+    }
 
     /**
      * Finds a working stream: NewPipeExtractor first (fast, no Python), checked with a tiny
@@ -84,7 +96,9 @@ object Streams {
             .setCache(cache)
             .setUpstreamDataSourceFactory(resolving)
             // Key by song id + quality, not by the (expiring) YouTube URL
-            .setCacheKeyFactory { spec -> spec.uri.toString() + "|" + Prefs.streamQuality.name }
+            .setCacheKeyFactory { spec ->
+                spec.uri.toString() + "|" + if (spec.uri.scheme == "ytvideo") "v${Prefs.videoHeight}" else Prefs.streamQuality.name
+            }
             .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         diskCache = cache
         cacheFactory = factory
@@ -124,6 +138,12 @@ object Streams {
 
     @OptIn(UnstableApi::class)
     fun resolve(ctx: Context, spec: DataSpec): DataSpec {
+        if (spec.uri.scheme == "ytvideo") {
+            val e = try { videoEntry(ctx, spec.uri.schemeSpecificPart) } catch (e: java.io.IOException) { throw e } catch (e: Exception) { throw java.io.IOException(shortError(e), e) }
+            val headers = HashMap(spec.httpRequestHeaders)
+            e.userAgent?.let { headers["User-Agent"] = it }
+            return spec.buildUpon().setUri(Uri.parse(e.url)).setHttpRequestHeaders(headers).build()
+        }
         if (spec.uri.scheme != "ytid") return spec
         val id = spec.uri.schemeSpecificPart
         val now = System.currentTimeMillis()
@@ -223,7 +243,7 @@ private class StreamOrFileDataSource(
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val ds = if (dataSpec.uri.scheme == "ytid") stream else plain
+        val ds = if (dataSpec.uri.scheme == "ytid" || dataSpec.uri.scheme == "ytvideo") stream else plain
         active = ds
         return ds.open(dataSpec)
     }
@@ -273,7 +293,7 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+            .setMediaSourceFactory(VideoAwareSourceFactory(DefaultMediaSourceFactory(dataSource)))
             .setLoadControl(loadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -289,7 +309,7 @@ class PlaybackService : MediaSessionService() {
         // A stream URL may have expired: refresh it once and retry
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                if (!retried && player.currentMediaItem?.mediaId?.startsWith("yt:") == true) {
+                if (!retried && player.currentMediaItem?.mediaId?.startsWith("yt") == true) {
                     retried = true
                     Streams.clear()
                     player.prepare()
@@ -363,12 +383,17 @@ class PlaybackService : MediaSessionService() {
             if (idx == C.INDEX_UNSET) return
             val mediaId = player.getMediaItemAt(idx).mediaId
             if (mediaId.startsWith("yt:")) Streams.prefetch(applicationContext, mediaId.removePrefix("yt:"))
+            if (mediaId.startsWith("ytv:")) Streams.prefetch(applicationContext, mediaId.removePrefix("ytv:"))
         }
     }
 
     private fun MediaItem.withUri(): MediaItem {
-        val uri = if (mediaId.startsWith("yt:")) Uri.parse("ytid:" + mediaId.removePrefix("yt:"))
-        else Uri.fromFile(File(mediaId))
+        val uri = when {
+            mediaId.startsWith("yt:") -> Uri.parse("ytid:" + mediaId.removePrefix("yt:"))
+            mediaId.startsWith("ytv:") -> Uri.parse("ytvid:" + mediaId.removePrefix("ytv:"))
+            mediaId.startsWith("vfile:") -> mediaId.removePrefix("vfile:").let { if (it.startsWith("content:") || it.startsWith("file:")) Uri.parse(it) else Uri.fromFile(File(it)) }
+            else -> Uri.fromFile(File(mediaId))
+        }
         return buildUpon().setUri(uri).build()
     }
 
@@ -431,7 +456,7 @@ object PlayerConn {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             error = null
-            songOf(mediaItem)?.let { Store.addHistory(it) }
+            songOf(mediaItem)?.let { if (VideoLib.isVideoItem(mediaItem)) VideoLib.addHistory(it) else Store.addHistory(it) }
             Dj.onTransition(mediaItem)
         }
 
@@ -486,6 +511,11 @@ object PlayerConn {
         val md = item.mediaMetadata
         if (item.mediaId.startsWith("ext:")) return ExtSongs.get(item.mediaId.removePrefix("ext:"))
         if (item.mediaId.startsWith("yt:")) return Song(item.mediaId.removePrefix("yt:"), md.title?.toString() ?: "", md.artist?.toString() ?: "")
+        if (item.mediaId.startsWith("ytv:")) return Song(item.mediaId.removePrefix("ytv:"), md.title?.toString() ?: "", md.artist?.toString() ?: "")
+        if (item.mediaId.startsWith("vfile:")) {
+            val path = item.mediaId.removePrefix("vfile:")
+            return VideoLib.songForFile(path) ?: Song("vfile:$path", md.title?.toString() ?: "Video", md.artist?.toString() ?: "Video", 0, "vfile", path)
+        }
         return Library.byPath(item.mediaId)?.toSong()
     }
 
@@ -651,6 +681,57 @@ object PlayerConn {
         controller?.addMediaItems(songs.map(::itemFor))
     }
 
+    /** The player itself, for the video surface. */
+    val player: Player? get() = controller
+
+    /** Media item that plays with its picture: a downloaded MP4 if there is one, else the stream. */
+    fun videoItemFor(s: Song): MediaItem = VideoLib.localItem(s) ?: s.toVideoItem()
+
+    /** Plays videos (watch page). */
+    fun playVideos(all: List<Song>, startAt: Int) {
+        val c = controller ?: return
+        if (all.isEmpty()) return
+        error = null
+        smartAdded = emptySet()
+        shuffleMode = ShuffleMode.OFF
+        if (Dj.active) Dj.stop()
+        c.shuffleModeEnabled = false
+        // Other sites are looked up before playing, so keep their queue short
+        val from = startAt.coerceIn(0, all.size - 1)
+        val songs = if (all.any { it.source == "web" }) all.subList(from, minOf(from + 8, all.size)) else all
+        val start = if (songs === all) from else 0
+        c.setMediaItems(songs.map(::videoItemFor), start, 0L)
+        c.prepare()
+        c.play()
+    }
+
+    fun appendVideos(songs: List<Song>) {
+        controller?.addMediaItems(songs.map(::videoItemFor))
+    }
+
+    fun playVideoNext(s: Song) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) playVideos(listOf(s), 0) else c.addMediaItem(c.currentMediaItemIndex + 1, videoItemFor(s))
+    }
+
+    /** Switch the current YouTube song between audio only and video, keeping the position. */
+    fun setVideoMode(on: Boolean) {
+        val c = controller ?: return
+        val item = c.currentMediaItem ?: return
+        val s = songOf(item) ?: return
+        if (!s.isYouTube) return
+        val isVideo = item.mediaId.startsWith("ytv:") || item.mediaId.startsWith("vfile:")
+        if (on == isVideo) return
+        val pos = c.currentPosition
+        val idx = c.currentMediaItemIndex
+        val playing = c.playWhenReady
+        val replacement = if (on) videoItemFor(s) else itemFor(s)
+        c.replaceMediaItem(idx, replacement)
+        c.seekTo(idx, pos)
+        c.playWhenReady = playing
+        c.prepare()
+    }
+
     /** Lower the music while the DJ talks. */
     fun duck(on: Boolean) {
         controller?.volume = if (on) 0.22f else 1f
@@ -671,5 +752,23 @@ object PlayerConn {
         for (i in c.mediaItemCount - 1 downTo 0) {
             if (c.getMediaItemAt(i).mediaId == path) c.removeMediaItem(i)
         }
+    }
+}
+
+
+/** For "ytvid:<id>" items: plays YouTube's separate picture and sound streams together. */
+@OptIn(UnstableApi::class)
+private class VideoAwareSourceFactory(private val base: DefaultMediaSourceFactory) : androidx.media3.exoplayer.source.MediaSource.Factory {
+    override fun setDrmSessionManagerProvider(provider: androidx.media3.exoplayer.drm.DrmSessionManagerProvider) = apply { base.setDrmSessionManagerProvider(provider) }
+    override fun setLoadErrorHandlingPolicy(policy: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy) = apply { base.setLoadErrorHandlingPolicy(policy) }
+    override fun getSupportedTypes(): IntArray = base.supportedTypes
+
+    override fun createMediaSource(mediaItem: MediaItem): androidx.media3.exoplayer.source.MediaSource {
+        val uri = mediaItem.localConfiguration?.uri
+        if (uri?.scheme != "ytvid") return base.createMediaSource(mediaItem)
+        val id = uri.schemeSpecificPart
+        val video = base.createMediaSource(mediaItem.buildUpon().setUri("ytvideo:$id").setMimeType(null).build())
+        val audio = base.createMediaSource(mediaItem.buildUpon().setUri("ytid:$id").setMimeType(null).build())
+        return androidx.media3.exoplayer.source.MergingMediaSource(true, true, video, audio)
     }
 }

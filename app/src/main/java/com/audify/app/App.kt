@@ -11,6 +11,7 @@ class App : Application() {
         Profile.init(this)
         BuildConfigVersion.init(this)
         AudioFx.init(this)
+        VideoLib.init(this)
         Ui.setupDone = Prefs.setupDone
         thread(name = "startup") {
             Library.refresh(this)

@@ -79,6 +79,11 @@ fun SongMenuSheet(target: SongMenuTarget) {
             Ui.toast(ctx, "Playing next")
             dismiss()
         }
+        if (song.isYouTube) MenuItem(VIcons.Video, "Watch video") {
+            PlayerConn.playVideos(listOf(song), 0)
+            Ui.showPlayer = true
+            dismiss()
+        }
         MenuItem(if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (isLiked) "Remove from Liked songs" else "Like") {
             Store.toggleLike(song)
             dismiss()
@@ -388,6 +393,21 @@ fun SettingsDialog() {
                     Column {
                         Text(q.label, style = MaterialTheme.typography.bodyLarge)
                         Text(q.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            item {
+                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                Text("VIDEO QUALITY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("For watching. Lower uses less data and starts quicker.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
+                var vh by remember { mutableStateOf(Prefs.videoHeight) }
+                listOf(360 to "360p · saves data", 480 to "480p", 720 to "720p · HD (recommended)", 1080 to "1080p · Full HD").forEach { (h, label) ->
+                    Row(Modifier.fillMaxWidth().selectable(selected = vh == h, onClick = { vh = h; Prefs.videoHeight = h; Streams.clear() }).padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = vh == h, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }

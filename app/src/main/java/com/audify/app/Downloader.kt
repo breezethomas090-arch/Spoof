@@ -263,6 +263,90 @@ object Downloader {
         return run(req, "direct").lines().lastOrNull { it.startsWith("http") } ?: throw IOException("No audio found")
     }
 
+    /** Picture-only YouTube stream (yt-dlp fallback for when NewPipe fails). */
+    fun videoStream(ctx: Context, id: String, maxHeight: Int): AudioSource {
+        init(ctx)
+        val h = maxHeight
+        val req = YoutubeDLRequest("https://www.youtube.com/watch?v=$id").apply {
+            addOption("-f", "bv*[height<=$h][vcodec^=avc1]/bv*[height<=$h]/bv*")
+            addOption("--no-playlist")
+            addOption("--no-warnings")
+            addOption("--print", "%(url)s\t%(http_headers.User-Agent)s")
+        }
+        val line = run(req, "vstream").lines().lastOrNull { it.startsWith("http") } ?: throw IOException("No video found")
+        val p = line.split('\t')
+        return AudioSource(p[0], p.getOrNull(1)?.takeIf { it.isNotBlank() && it != "NA" }, "mp4", 0, "yt-dlp")
+    }
+
+    /** A combined (picture + sound) stream for a link from any site yt-dlp supports. */
+    fun webVideo(ctx: Context, page: String, maxHeight: Int): Pair<String, String?> {
+        init(ctx)
+        val h = maxHeight
+        val req = YoutubeDLRequest(page).apply {
+            addOption("-f", "b[height<=$h]/b/bv*+ba")
+            addOption("--no-playlist")
+            addOption("--no-warnings")
+            addOption("--print", "%(url)s\t%(http_headers.User-Agent)s")
+        }
+        val line = run(req, "web").lines().lastOrNull { it.startsWith("http") } ?: throw IOException("That link has no video Audify can play")
+        val p = line.split('\t')
+        return p[0] to p.getOrNull(1)?.takeIf { it.isNotBlank() && it != "NA" }
+    }
+
+    /** Title, uploader etc. for a link from any site. Columns: id, title, uploader, duration, thumbnail, page, site. */
+    fun probe(ctx: Context, link: String): List<String?> {
+        init(ctx)
+        val req = YoutubeDLRequest(link).apply {
+            addOption("--no-playlist")
+            addOption("--no-warnings")
+            addOption("--skip-download")
+            addOption("--print", "%(id)s\t%(title)s\t%(uploader,channel,creator)s\t%(duration)s\t%(thumbnail)s\t%(webpage_url)s\t%(extractor_key)s")
+        }
+        val line = run(req, "probe").lines().lastOrNull { it.count { c -> c == '\t' } >= 6 } ?: throw IOException("That link doesn't have a video Audify can play")
+        return line.split('\t').map { v -> v.takeIf { it.isNotBlank() && it != "NA" } }
+    }
+
+    /** YouTube video search through yt-dlp (fallback). Returns id, title, channel, duration, views. */
+    fun searchVideos(ctx: Context, query: String, limit: Int): List<List<String>> {
+        init(ctx)
+        val req = YoutubeDLRequest("ytsearch$limit:$query").apply {
+            addOption("--flat-playlist")
+            addOption("--no-warnings")
+            addOption("--print", "%(id)s\t%(title)s\t%(channel,uploader)s\t%(duration)s\t%(view_count)s")
+        }
+        return run(req, "vsearch").lines().map { it.split('\t') }.filter { it.size >= 5 && it[0].length == 11 }
+    }
+
+    /** Downloads a video as MP4 (or audio-only MP3) into [work]; returns the files produced. */
+    fun fetchVideo(ctx: Context, url: String, height: Int, audioOnly: Boolean, work: File, processId: String, onProgress: (Float, String) -> Unit): List<File> {
+        init(ctx)
+        val req = YoutubeDLRequest(url).apply {
+            addOption("--no-playlist")
+            addOption("--windows-filenames")
+            addOption("--no-mtime")
+            addOption("--concurrent-fragments", "8")
+            if (audioOnly) {
+                addOption("-f", "bestaudio/best")
+                addOption("-x")
+                addOption("--audio-format", "mp3")
+                addOption("--audio-quality", "0")
+            } else {
+                // H.264 + AAC first so it plays in every gallery app; above 1080p YouTube only has VP9/AV1
+                val fmt = if (height > 1080) "bv*+ba/b"
+                    else "bv*[height<=$height][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=$height]+ba/b[height<=$height]/bv*+ba/b"
+                addOption("-f", fmt)
+                addOption("--merge-output-format", "mp4")
+                addOption("--remux-video", "mp4")
+            }
+            addOption("--embed-metadata")
+            addOption("--write-thumbnail")
+            addOption("--convert-thumbnails", "jpg")
+            addOption("-o", File(work, "%(title).120B [%(id)s].%(ext)s").absolutePath)
+        }
+        YoutubeDL.getInstance().execute(req, processId) { progress, _, line -> onProgress(progress, line) }
+        return work.walkTopDown().filter { it.isFile && !PART_FILE.containsMatchIn(it.name) }.toList()
+    }
+
     /** yt-dlp fallback for Audify's own downloader. */
     fun audioSource(ctx: Context, id: String, low: Boolean): AudioSource {
         init(ctx)
@@ -497,7 +581,7 @@ object Downloader {
 
     private fun JSONObject.str(key: String): String = if (isNull(key)) "" else optString(key, "")
 
-    private fun uniqueFile(dir: File, name: String): File {
+    fun uniqueFile(dir: File, name: String): File {
         var f = File(dir, name)
         var n = 1
         while (f.exists()) {
